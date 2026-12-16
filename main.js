@@ -1,4 +1,4 @@
-// Eduba Note Essential 3.0.0 by Cj Lee
+// Eduba Note Essential 3.0.1 by Cj Lee
 const {
   Plugin,
   PluginSettingTab,
@@ -19,8 +19,8 @@ function labels(headings) {
       return null;
     }
     if (level < 2 || level > 6) return null;
-    while (stack.length && stack.at(-1).level >= level) stack.pop();
-    const parent = stack.at(-1);
+    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+    const parent = stack[stack.length - 1];
     const label = parent
       ? parent.label + '.' + ++parent.children
       : String(++rootCount).padStart(2, '0');
@@ -302,7 +302,7 @@ function annotateHeadings(el,file,section,headings,numbers) {
 function verifiedNativeHeadings(source,parsed,metadata){
   if(!Array.isArray(metadata)||!metadata.length)return parsed;
   const lines=source.split('\n'),offsets=[0];
-  for(const line of lines)offsets.push(offsets.at(-1)+line.length+1);
+  for(const line of lines)offsets.push(offsets[offsets.length - 1]+line.length+1);
   const result=[],positions=new Set();
   let last=-1;
   for(const h of metadata){
@@ -342,7 +342,7 @@ function headerConfig(saved={}){
   delete h.tags;
   delete h.property;
   const slots=Array.isArray(h.slots)&&h.slots.length?h.slots:types.map(type=>({type}));
-  h.slots=slots.filter(slot=>slot&&Object.hasOwn(FIELD_TYPES,slot.type))
+  h.slots=slots.filter(slot=>slot&&Object.prototype.hasOwnProperty.call(FIELD_TYPES,slot.type))
     .map(({type,text})=>({type,text:typeof text==='string'?text:''}));
   if(!h.slots.length)h.slots=[{type:'none',text:''}];
   return h;
@@ -432,7 +432,7 @@ module.exports = class extends Plugin {
         new Setting(this.containerEl).setName("Heading numbering / 제목 번호").setHeading();
         new Setting(this.containerEl)
           .setName('Enable heading numbering / 제목 번호 사용')
-          .setDesc('Show numbering for H2 and the enabled lower levels. H1 starts a new sequence.')
+          .setDesc('Show numbering for H2 and the enabled lower levels. H1 restarts numbering. / H2와 선택한 하위 제목에 번호를 붙이며 H1에서 다시 시작합니다.')
           .addToggle(toggle=>toggle.setValue(plugin.numbering.enabled).onChange(value=>plugin.setNumberSetting('enabled',value)));
         for (const level of [3,4,5,6]) {
           const key = 'h'+level;
@@ -444,7 +444,7 @@ module.exports = class extends Plugin {
           new Setting(this.containerEl).setName('Outline / 목차').setHeading();
           new Setting(this.containerEl)
             .setName('Start outline collapsed / 목차 기본 접기')
-            .setDesc('새 문서를 열 때 켜면 최상위 제목만 표시하고, 끄면 모두 펼칩니다. 제목 번호 사용 여부와 관계없이 작동합니다.')
+            .setDesc('Show only top-level headings on open, even without numbering. Turn off to expand all. / 노트를 열 때 최상위 제목만 표시합니다. 끄면 모두 펼칩니다. 제목 번호와 별개로 작동합니다.')
             .addToggle(toggle=>toggle.setValue(plugin.numberData.outlineCollapsed)
               .onChange(value=>plugin.setOutlineCollapsed(value)));
         }
@@ -480,7 +480,7 @@ module.exports = class extends Plugin {
     }
   }
   async setNumberSetting(key,value) {
-    if (!Object.hasOwn(NUMBER_DEFAULTS,key)) return;
+    if (!Object.prototype.hasOwnProperty.call(NUMBER_DEFAULTS,key)) return;
     this.numbering[key] = value;
     this.applyNumberSettings();
     return this.savePreferences();
@@ -560,7 +560,7 @@ module.exports = class extends Plugin {
     };
     draw();
     new Setting(el).setName('Field order / 항목 순서')
-      .setDesc('자동 모드에서 적용됩니다. 빈 항목은 건너뜁니다. 초기화하면 입력한 문구와 항목 구성이 기본 세 항목으로 바뀝니다.')
+      .setDesc('Automatic mode skips empty fields. Reset replaces custom text and fields with the three defaults. / 자동 모드에서 빈 항목은 건너뜁니다. 초기화하면 입력한 문구와 구성이 기본 세 항목으로 바뀝니다.')
       .addButton(c=>c.setButtonText('Add / 추가').onClick(()=>replace([...current(),{type:'custom',text:''}])))
       .addButton(c=>c.setButtonText('Reset / 초기화').onClick(()=>replace(headerConfig().slots)));
     select('format','Date format / 날짜 형식',{'YYYY.MM.DD':'YYYY.MM.DD','YYYY-MM-DD':'YYYY-MM-DD','DD/MM/YYYY':'DD/MM/YYYY'});
@@ -924,11 +924,18 @@ module.exports = class extends Plugin {
     const formatTitle = (el,track=false) => {
       if (!el || el.childElementCount || !el.textContent) return;
       const source = el.textContent;
-      const pattern = /\x60+[^\x60]*\x60+|(?<![\\*])\*\*(?![\s*])(.+?)(?<![\s\\])\*\*(?!\*)|(?<![\\_\w])__(?![\s_])(.+?)(?<![\s\\])__(?![\w_])/gu;
+      // Check opening boundaries in JS so older WebKit can parse the plugin.
+      const pattern = /\x60+[^\x60]*\x60+|\*\*(?![\s*])(.*?[^\s\\])\*\*(?!\*)|__(?![\s_])(.*?[^\s\\])__(?![\w_])/gu;
       let start = 0;
       const fragment = doc.createDocumentFragment();
-      for (const match of source.matchAll(pattern)) {
+      let match;
+      while ((match = pattern.exec(source))) {
         if (!match[1] && !match[2]) continue;
+        const previous = source.charAt(match.index - 1);
+        if (match[1] ? /[\\*]/.test(previous) : /[\\_\w]/.test(previous)) {
+          pattern.lastIndex = match.index + 1;
+          continue;
+        }
         fragment.append(source.slice(start,match.index));
         const strong = doc.createElement('strong');
         strong.className = 'ed-outline-bold';

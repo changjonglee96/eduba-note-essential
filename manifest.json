@@ -1,7 +1,7 @@
 {
   "id": "eduba-note-essential",
   "name": "Eduba Note Essential",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "minAppVersion": "1.5.0",
   "description": "Display automatic note headers, number headings and control the initial outline state.",
   "author": "Cj Lee",

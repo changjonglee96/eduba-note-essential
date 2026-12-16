@@ -56,9 +56,9 @@ Select a passage in the editor and run **Insert [!text] callout** from the comma
 2. Place the extracted folder at `.obsidian/plugins/eduba-note-essential/`. Create missing parent folders if needed. Check that `manifest.json`, `main.js`, `styles.css` are directly inside it.
 3. Restart Obsidian. Open **Settings → Community plugins**, allow community plugins if needed, then enable **Eduba Note Essential**. In its settings, choose the header fields and heading levels. Check for private folder names in the header before sharing.
 
-## Community directory
+## Community availability
 
-This project has not yet been approved for the Obsidian community directory. Use the manual installation above. To request review, the maintainer should follow the [Obsidian submission guide](https://github.com/obsidianmd/obsidian-releases#submit-your-plugin-or-theme). Check the release tag against the manifest version and attach the install files. Add the entry to `community-plugins.json` in a pull request to `obsidianmd/obsidian-releases` and address review feedback.
+Eduba Note Essential is not yet listed in Obsidian’s community plugins directory. Please follow the manual installation instructions above.
 
 Licensed under [GNU GPL v3.0](LICENSE).
 
@@ -120,8 +120,8 @@ Eduba Note Essential은 Obsidian에서 강목(Hand-out)을 만들 때 사용하�
 2. 압축을 푼 폴더를 `.obsidian/plugins/eduba-note-essential/` 경로에 놓습니다. 상위 폴더가 없으면 새로 만듭니다. 이 폴더 바로 아래에 `manifest.json`, `main.js`, `styles.css` 파일이 있는지 확인합니다.
 3. Obsidian을 다시 실행합니다. **설정 → 커뮤니티 플러그인**에서 필요한 경우 커뮤니티 플러그인을 허용한 뒤 **Eduba Note Essential**을 켭니다. 플러그인 설정에서 상단 정보 항목과 번호를 매길 제목 단계를 선택합니다. 공유하기 전에 상단에 개인 폴더명이 표시되는지 확인하세요.
 
-### 커뮤니티 목록 등록
+### 커뮤니티 등록 안내
 
-아직 Obsidian 커뮤니티 목록에 등록 승인을 받지 않았습니다. 위 안내에 따라 수동으로 설치해 주세요. 등록 심사를 요청하려면 관리자가 [Obsidian 공식 제출 안내](https://github.com/obsidianmd/obsidian-releases#submit-your-plugin-or-theme)를 따릅니다. 릴리스 태그가 매니페스트 버전과 일치하는지 확인하고 설치 파일을 첨부합니다. 이후 `obsidianmd/obsidian-releases`의 `community-plugins.json`에 항목을 추가하는 풀 리퀘스트를 제출하고 검토 의견을 반영합니다.
+Eduba Note Essential은 아직 Obsidian 공식 커뮤니티 플러그인 목록에 등록되지 않았습니다. 위 안내에 따라 수동으로 설치해 주세요.
 
 [GNU GPL v3.0](LICENSE) 라이선스를 적용합니다.

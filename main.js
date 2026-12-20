@@ -1,4 +1,4 @@
-// Eduba Note Essential 3.0.1 by Cj Lee
+// Eduba Note Essential 3.0.2 by Cj Lee
 const {
   Plugin,
   PluginSettingTab,
@@ -9,12 +9,13 @@ const {
 // The numbered hierarchy follows the actual heading tree. Missing heading
 // levels are not synthetic parents, and H1 always starts a fresh sequence.
 function labels(headings) {
-  let rootCount = 0;
+  // Leading H3–H6 headings must not advance the first H2.
+  const rootCounts = Array(7).fill(0);
   const stack = [];
   return headings.map(h => {
     const level = h.level;
     if (level === 1) {
-      rootCount = 0;
+      rootCounts.fill(0);
       stack.length = 0;
       return null;
     }
@@ -23,7 +24,7 @@ function labels(headings) {
     const parent = stack[stack.length - 1];
     const label = parent
       ? parent.label + '.' + ++parent.children
-      : String(++rootCount).padStart(2, '0');
+      : String(++rootCounts[level]).padStart(2, '0');
     stack.push({level,label,children:0});
     return label;
   });

@@ -1,9 +1,9 @@
 {
   "id": "eduba-note-essential",
   "name": "Eduba Note Essential",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "minAppVersion": "1.5.0",
-  "description": "Display automatic note headers, number headings and control the initial outline state.",
+  "description": "Customize left and right note headers, include them in PDFs, number headings, control the outline and insert text callouts.",
   "author": "Cj Lee",
   "isDesktopOnly": false
 }

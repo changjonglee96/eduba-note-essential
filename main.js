@@ -1,7 +1,7 @@
-// Eduba Note Essential 3.0.2 by Cj Lee
+// Eduba Note Essential 3.0.3 by Cj Lee
 const {
   Plugin,
-  PluginSettingTab,
+  PluginSettingTab, Modal, Notice,
   Setting,
   MarkdownView,
   Platform
@@ -349,7 +349,7 @@ function headerConfig(saved={}){
   return h;
 }
 function headerText(h,file){
-  if(!h.enabled||h.mode==='manual')return '';
+  if(!h.enabled||h.mode==='manual'||h.mode==='hidden')return '';
   if(h.mode==='fixed')return h.label.trim();
   const dirs=file.path.split('/').slice(0,-1);
   const sep=h.separator.trim()?' '+h.separator.trim()+' ':' ';
@@ -415,6 +415,8 @@ module.exports = class extends Plugin {
       ? legacy?.['eduba-academic@@ed-outline-collapsed'] === true
       : data.outlineCollapsed;
     this.numberData = {...data,header:headerConfig(data.header),numbering:this.numbering,outlineCollapsed};
+    this.numberData.header.right=headerConfig({mode:'hidden',slots:[{type:'created'}],...data.header?.right,enabled:true});
+    this.headerOverrides=new Map(Object.entries(data.noteHeaders||{}));
     this.numberBodies = new Set();
     this.applyNumberSettings();
     if (needsMigration || imported) {
@@ -498,82 +500,245 @@ module.exports = class extends Plugin {
     this.numberSave = save;
     await save;
   }
-  headerSettings(el) {
-    const h=this.numberData.header;
-    const change=(k,v)=>{
-      this.numberData.header={...this.numberData.header,[k]:v};
+  headerSettings(container) {
+    const update=(side,key,value)=>{
+      const h=this.numberData.header;
+      if(side==='right')h.right={...h.right,[key]:value};
+      else h[key]=value;
       this.updateHeaders?.();
-      if(k==='mode'||k==='enabled')visibility();
       return this.savePreferences();
     };
-    new Setting(el).setName('Note header / 노트 상단 정보').setHeading();
-    const toggle=(key,name)=>new Setting(el).setName(name)
-      .addToggle(c=>c.setValue(h[key]).onChange(v=>change(key,v)));
-    const select=(key,name,options)=>new Setting(el).setName(name)
-      .addDropdown(c=>c.addOptions(options).setValue(h[key]).onChange(v=>change(key,v)));
-    const field=(key,name)=>new Setting(el).setName(name)
-      .addText(c=>c.setValue(h[key]).onChange(v=>change(key,v)));
-    toggle('enabled','Show note header / 상단 정보 표시');
-    const options=el.createDiv();
-    el=options;
-    select('mode','Content / 표시 방식',{auto:'Automatic / 자동 · [!meta] 우선',fixed:'Shared text / 공통 문구',manual:'Manual / [!meta]만'});
-    select('style','Appearance / 디자인',{simple:'Simple / 기본',rule:'Underline / 구분선',sand:'Sand / 모래색 배경'});
-    const fixed=el.createDiv();
-    el=fixed;
-    field('label','Shared text / 공통 문구');
-
-    const auto=options.createDiv();
-    el=auto;
-    const visibility=()=>{
-      const {enabled,mode}=this.numberData.header;
-      options.hidden=!enabled;
-      fixed.hidden=mode!=='fixed';
-      auto.hidden=mode!=='auto';
+    const header=this.numberData.header;
+    new Setting(container).setName('Note header / 노트 상단 정보').setHeading();
+    new Setting(container).setName('Show note header / 상단 정보 표시')
+      .setDesc('Click the header to edit this note only. / 상단을 클릭하면 현재 노트만 수정합니다.')
+      .addToggle(c=>c.setValue(header.enabled).onChange(v=>{
+        options.hidden=!v;
+        return update(null,'enabled',v);
+      }));
+    const options=container.createDiv();
+    options.hidden=!header.enabled;
+    new Setting(options).setName('Appearance / 디자인')
+      .addDropdown(c=>c.addOptions({simple:'Simple / 기본',rule:'Underline / 구분선',sand:'Sand / 모래색 배경'})
+        .setValue(header.style).onChange(v=>update(null,'style',v)));
+    for(const side of ['left','right']){
+      const right=side==='right';
+      const h=right?header.right:header;
+      new Setting(options).setName(right?'Right / 오른쪽':'Left / 왼쪽').setHeading();
+      const change=(key,v)=>{
+        const save=update(side,key,v);
+        if(key==='mode'){fixed.hidden=v!=='fixed';auto.hidden=v!=='auto';}
+        return save;
+      };
+      const select=(el,key,name,items)=>new Setting(el).setName(name)
+        .addDropdown(c=>c.addOptions(items).setValue(h[key]).onChange(v=>change(key,v)));
+      const field=(el,key,name)=>new Setting(el).setName(name)
+        .addText(c=>c.setValue(h[key]).onChange(v=>change(key,v)));
+      const modes={auto:right?'Automatic / 자동':'Automatic / 자동 · [!meta] 우선',fixed:'Shared text / 공통 문구',hidden:'Off / 표시 안 함'};
+      if(!right)modes.manual='Manual / [!meta]만';
+      select(options,'mode','Content / 표시 방식',modes);
+      const fixed=options.createDiv(),auto=options.createDiv();
+      fixed.hidden=h.mode!=='fixed';auto.hidden=h.mode!=='auto';
+      field(fixed,'label','Shared text / 공통 문구');
+      const el=auto;
+      const box=el.createDiv();
+      const current=()=>(right?header.right:header).slots;
+      const replace=(slots,refresh=true)=>{
+        const result=change('slots',slots);
+        if(refresh)draw();
+        return result;
+      };
+      const draw=()=>{
+        box.empty();
+        const slots=current();
+        slots.forEach((slot,i)=>{
+          const edit=(patch,refresh)=>replace(current().map((v,j)=>j===i?{...v,...patch}:v),refresh);
+          const move=delta=>{
+            const list=current().slice();
+            list.splice(i+delta,0,...list.splice(i,1));
+            return replace(list);
+          };
+          const row=new Setting(box).setName('Field / 항목 '+(i+1))
+            .addDropdown(c=>c.addOptions(FIELD_TYPES).setValue(slot.type).onChange(type=>edit({type},true)));
+          if(i>0)row.addExtraButton(c=>c.setIcon('arrow-up').setTooltip('Move up / 위로').onClick(()=>move(-1)));
+          if(i<slots.length-1)row.addExtraButton(c=>c.setIcon('arrow-down').setTooltip('Move down / 아래로').onClick(()=>move(1)));
+          if(slots.length>1)row.addExtraButton(c=>c.setIcon('trash-2').setTooltip('Remove / 삭제').onClick(()=>replace(current().filter((_,j)=>j!==i))));
+          if(slot.type==='custom'){
+            new Setting(box).setName('Text / 고정 문구')
+              .addText(c=>c.setPlaceholder('EDUBA NOTE').setValue(slot.text||'').onChange(v=>edit({text:v},false)));
+          }
+        });
+      };
+      draw();
+      new Setting(el).setName('Field order / 항목 순서')
+        .setDesc('Automatic mode skips empty fields. Reset replaces custom text and fields with the defaults. / 자동 모드에서 빈 항목은 건너뜁니다. 초기화하면 입력한 문구와 구성이 기본 항목으로 바뀝니다.')
+        .addButton(c=>c.setButtonText('Add / 추가').onClick(()=>replace([...current(),{type:'custom',text:''}])))
+        .addButton(c=>c.setButtonText('Reset / 초기화').onClick(()=>replace(right?[{type:"created"}]:headerConfig().slots)));
+      select(el,'format','Date format / 날짜 형식',{'YYYY.MM.DD':'YYYY.MM.DD','YYYY-MM-DD':'YYYY-MM-DD','DD/MM/YYYY':'DD/MM/YYYY'});
+      field(el,'separator','Separator / 구분 기호');
+    }
+  }
+  headerValues(file,meta){
+    const h=this.numberData.header;
+    const saved=this.headerOverrides.get(file.path)||{};
+    const defaults={
+      left:h.mode==='hidden'?'':meta?.textContent?.trim()||headerText(h,file),
+      right:headerText(h.right,file)
     };
-    visibility();
-    const box=el.createDiv();
-    const current=()=>this.numberData.header.slots;
-    const replace=(slots,refresh=true)=>{
-      const result=change('slots',slots);
-      if(refresh)draw();
-      return result;
-    };
-    const draw=()=>{
-      box.empty();
-      const slots=current();
-      slots.forEach((slot,i)=>{
-        const edit=(patch,refresh)=>replace(current().map((v,j)=>j===i?{...v,...patch}:v),refresh);
-        const move=delta=>{
-          const list=current().slice();
-          list.splice(i+delta,0,...list.splice(i,1));
-          return replace(list);
-        };
-        const row=new Setting(box).setName('Field / 항목 '+(i+1))
-          .addDropdown(c=>c.addOptions(FIELD_TYPES).setValue(slot.type).onChange(type=>edit({type},true)));
-        if(i>0)row.addExtraButton(c=>c.setIcon('arrow-up').setTooltip('Move up / 위로').onClick(()=>move(-1)));
-        if(i<slots.length-1)row.addExtraButton(c=>c.setIcon('arrow-down').setTooltip('Move down / 아래로').onClick(()=>move(1)));
-        if(slots.length>1)row.addExtraButton(c=>c.setIcon('trash-2').setTooltip('Remove / 삭제').onClick(()=>replace(current().filter((_,j)=>j!==i))));
-        if(slot.type==='custom'){
-          new Setting(box).setName('Text / 고정 문구')
-            .addText(c=>c.setPlaceholder('EDUBA NOTE').setValue(slot.text||'').onChange(v=>edit({text:v},false)));
-        }
+    return {saved,defaults, left:saved.left??defaults.left,right:saved.right??defaults.right};
+  }
+  async storeHeaders(next){
+    const before=this.headerOverrides;
+    this.headerOverrides=next;
+    this.numberData.noteHeaders=Object.fromEntries(next);
+    this.updateHeaders?.();
+    try{await this.savePreferences();}
+    catch(error){
+      if(this.headerOverrides===next){
+        this.headerOverrides=before;
+        this.numberData.noteHeaders=Object.fromEntries(before);
+        this.updateHeaders?.();
+      }
+      new Notice('Could not save header / 상단 정보를 저장하지 못했습니다.');
+      throw error;
+    }
+  }
+  editHeader(file,side,meta){
+    if(this.headerDialog||this.disposed)return;
+    const {saved,defaults}=this.headerValues(file,meta);
+    const dialog=new Modal(this.app);
+    this.headerDialog=dialog;
+    dialog.titleEl.setText('노트 상단 정보 · '+file.basename);
+    dialog.contentEl.createEl('p',{text:'이 노트만 변경됩니다. 기본값을 켜면 플러그인 설정을 따릅니다. 직접 입력한 값을 비우면 해당 쪽을 숨깁니다.'});
+    const fields={};
+    for(const key of ['left','right']){
+      const group=dialog.contentEl.createDiv({cls:'eduba-edit-side'});
+      const label=key==='left'?'왼쪽 / Left':'오른쪽 / Right';
+      const input=group.createEl('input',{type:'text',attr:{'aria-label':label}});
+      input.className='eduba-header-input';
+      input.value=saved[key]??defaults[key];
+      const row=new Setting(group).setName(label).setDesc('기본값 사용 / Use default');
+      group.prepend(row.settingEl);
+      let toggle;
+      row.addToggle(c=>{
+        toggle=c;
+        c.setValue(saved[key]===undefined).onChange(v=>{
+          if(v)input.value=defaults[key];
+          else input.focus();
+        });
       });
+      input.addEventListener('input',()=>{if(toggle.getValue())toggle.setValue(false);});
+      fields[key]={input,toggle};
+    }
+    let busy=false;
+    const save=async()=>{
+      if(busy||this.disposed)return;
+      if(this.app.vault.getAbstractFileByPath(file.path)!==file){
+        new Notice('노트를 찾을 수 없습니다.');return;
+      }
+      const entry={};
+      for(const [key,{input,toggle}] of Object.entries(fields))
+        if(!toggle.getValue())entry[key]=input.value.trim();
+      const next=new Map(this.headerOverrides);
+      if(Object.keys(entry).length)next.set(file.path,entry);
+      else next.delete(file.path);
+      busy=true;
+      try{await this.storeHeaders(next);dialog.close();}
+      catch{busy=false;}
     };
-    draw();
-    new Setting(el).setName('Field order / 항목 순서')
-      .setDesc('Automatic mode skips empty fields. Reset replaces custom text and fields with the three defaults. / 자동 모드에서 빈 항목은 건너뜁니다. 초기화하면 입력한 문구와 구성이 기본 세 항목으로 바뀝니다.')
-      .addButton(c=>c.setButtonText('Add / 추가').onClick(()=>replace([...current(),{type:'custom',text:''}])))
-      .addButton(c=>c.setButtonText('Reset / 초기화').onClick(()=>replace(headerConfig().slots)));
-    select('format','Date format / 날짜 형식',{'YYYY.MM.DD':'YYYY.MM.DD','YYYY-MM-DD':'YYYY-MM-DD','DD/MM/YYYY':'DD/MM/YYYY'});
-    field('separator','Separator / 구분 기호');
+    new Setting(dialog.contentEl)
+      .addButton(c=>c.setButtonText('취소 / Cancel').onClick(()=>dialog.close()))
+      .addButton(c=>c.setButtonText('저장 / Save').setCta().onClick(save));
+    dialog.contentEl.addEventListener('keydown',e=>{
+      if(e.key==='Enter'&&!e.isComposing&&e.target.tagName==='INPUT'){e.preventDefault();void save();}
+    });
+    dialog.onClose=()=>{this.headerDialog=null;dialog.contentEl.empty();};
+    dialog.open();
+    fields[side].input.focus();fields[side].input.select();
+  }
+  removeHeader(n){
+    const row=n.querySelector(':scope > .eduba-note-row');
+    row?.remove();
+    n.querySelectorAll('.eduba-meta-actions').forEach(el=>el.remove());
+    n.querySelectorAll('.eduba-meta-replaced').forEach(el=>el.classList.remove('eduba-meta-replaced'));
+    n.removeAttribute('data-eduba-look');
+  }
+  renderHeader(n,file,print=false){
+    const h=this.numberData.header;
+    if(!h.enabled)return;
+    n.dataset.edubaLook=h.style;
+    const meta=[...n.querySelectorAll('.callout[data-callout="meta"] > .callout-title > .callout-title-inner, .ed-meta')]
+      .find(el=>!el.closest('.markdown-embed,.internal-embed'));
+    const {left,right,saved}=this.headerValues(file,meta);
+    const replaceMeta=!!meta&&(saved.left!==undefined||h.mode==='hidden');
+    for(const el of n.querySelectorAll('.eduba-meta-replaced')){
+      if(el!==meta||!replaceMeta)el.classList.remove('eduba-meta-replaced');
+    }
+    if(replaceMeta)meta.classList.add('eduba-meta-replaced');
+    const useMeta=meta&&!replaceMeta;
+    if(useMeta&&print&&!right)return;
+    const anchor=useMeta?meta.parentElement:n;
+    const old=n.querySelector(':scope > .eduba-note-row');
+    if(useMeta)old?.remove();
+    for(const el of n.querySelectorAll('.eduba-meta-actions')){
+      if(!useMeta||el.parentElement!==anchor)el.remove();
+    }
+    if(!useMeta&&!left&&!right){old?.remove();return;}
+    let row=anchor.querySelector(':scope > .'+(useMeta?'eduba-meta-actions':'eduba-note-row'));
+    if(!row){
+      row=anchor.createDiv({cls:useMeta?'eduba-meta-actions':'eduba-note-row'});
+      if(!useMeta)anchor.prepend(row);
+      for(const key of ['left','right']){
+        const btn=row.createEl(print?'span':'button',{cls:'eduba-header-'+key});
+        if(!print){
+          btn.type='button';
+          btn.addEventListener('mousedown',e=>e.stopPropagation());
+          btn.addEventListener('click',e=>{
+            e.preventDefault();e.stopPropagation();
+            this.editHeader(row.edubaFile,key,row.edubaMeta);
+          });
+        }
+      }
+    }
+    // Obsidian can prepend the inline title after attaching the editor.
+    if(!useMeta&&anchor.matches('.cm-sizer')&&anchor.firstElementChild!==row)anchor.prepend(row);
+    row.edubaFile=file;row.edubaMeta=meta;
+    for(const [i,value] of [useMeta?'':left,right].entries()){
+      const btn=row.children[i];
+      if(btn.textContent!==value)btn.textContent=value;
+      if(!print)btn.setAttribute('aria-label',i?'오른쪽 상단 편집 / Edit right header':'왼쪽 상단 편집 / Edit left header');
+    }
   }
   startHeaders(){
     const {workspace:ws,vault}=this.app;
     const tracked=new Map();
     let timer;
+    const moveOverrides=(oldPath,newPath)=>{
+      const next=new Map(this.headerOverrides);
+      let changed=false;
+      for(const [path,entry] of this.headerOverrides){
+        if(path!==oldPath&&!path.startsWith(oldPath+'/'))continue;
+        next.delete(path);
+        if(newPath)next.set(newPath+path.slice(oldPath.length),entry);
+        changed=true;
+      }
+      if(changed)void this.storeHeaders(next).catch(()=>{});
+    };
+    this.registerEvent(vault.on('rename',(file,old)=>moveOverrides(old,file.path)));
+    this.registerEvent(vault.on('delete',file=>moveOverrides(file.path,null)));
+    this.addCommand({id:'edit-note-header',name:'Edit note header / 노트 상단 정보 편집',checkCallback:checking=>{
+      const view=ws.getActiveViewOfType(MarkdownView);
+      if(!view?.file||!this.numberData.header.enabled)return false;
+      if(!checking)this.editHeader(view.file,'left',view.contentEl.querySelector('.callout[data-callout="meta"] .callout-title-inner,.ed-meta'));
+      return true;
+    }});
+    this.registerMarkdownPostProcessor((el,ctx)=>{
+      if(!el.matches('.print > .markdown-preview-view')||!this.numberData.header.enabled)return;
+      const file=vault.getAbstractFileByPath(ctx.sourcePath);
+      if(file?.stat)this.renderHeader(el,file,true);
+    },1000);
     const clear=node=>{
-      node.removeAttribute('data-eduba-header');
-      node.removeAttribute('data-eduba-look');
+      this.removeHeader(node);
     };
     const schedule=()=>{
       if(!timer&&!this.disposed)timer=setTimeout(()=>{timer=null;this.updateHeaders?.();},60);
@@ -591,30 +756,32 @@ module.exports = class extends Plugin {
             if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&
               (n.matches(selector)||n.querySelector(selector)))))schedule();
           });
-          const selector='.cm-sizer,.markdown-preview-sizer,.ed-meta,.callout,.inline-title,.cm-editor,.markdown-preview-view';
+          const selector='.cm-sizer,.markdown-preview-sizer,.eduba-note-row,.ed-meta,.callout,.inline-title,.cm-editor,.markdown-preview-view';
           observer.observe(root,{subtree:true,childList:true});
-          state={observer,nodes:[]};tracked.set(root,state);
+          const onMeta=e=>{
+            const title=e.target.closest?.('.callout[data-callout="meta"] .callout-title-inner,.ed-meta');
+            if(!title||!view.file||e.target.closest('a,button,.markdown-embed,.internal-embed'))return;
+            e.preventDefault();e.stopPropagation();
+            this.editHeader(view.file,'left',title);
+          };
+          root.addEventListener('click',onMeta,true);
+          state={observer,nodes:[],detach:()=>root.removeEventListener('click',onMeta,true)};tracked.set(root,state);
         }
         const nodes=[...root.querySelectorAll('.markdown-preview-sizer,.cm-sizer')].filter(n=>!n.closest('.markdown-embed,.internal-embed')&&!n.parentElement.closest('.markdown-preview-sizer,.cm-sizer'));
         for(const n of state.nodes)if(!nodes.includes(n))clear(n);
         state.nodes=nodes;
-        const text=headerText(h,file);
-        for(const n of nodes){
-          if(n.dataset.edubaLook!==h.style)n.dataset.edubaLook=h.style;
-          if(!text)n.removeAttribute('data-eduba-header');
-          else if(n.dataset.edubaHeader!==text)n.dataset.edubaHeader=text;
-        }
+        for(const n of nodes)this.renderHeader(n,file);
       }
       for(const [root,state] of tracked)if(!active.has(root)){
-        state.observer.disconnect();state.nodes.forEach(clear);tracked.delete(root);
+        state.observer.disconnect();state.detach();state.nodes.forEach(clear);tracked.delete(root);
       }
     };
     for(const [source,events] of [[ws,['layout-change','active-leaf-change','file-open','window-open','window-close']],[vault,['create','rename','modify']]])
       for(const event of events)this.registerEvent(source.on(event,schedule));
     ws.onLayoutReady(schedule);
     this.register(()=>{
-      clearTimeout(timer);this.updateHeaders=null;
-      for(const state of tracked.values()){state.observer.disconnect();state.nodes.forEach(clear);}
+      clearTimeout(timer);this.headerDialog?.close();this.updateHeaders=null;
+      for(const state of tracked.values()){state.observer.disconnect();state.detach();state.nodes.forEach(clear);}
       tracked.clear();
     });
     this.updateHeaders();

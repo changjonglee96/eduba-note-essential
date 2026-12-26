@@ -59,11 +59,11 @@ body:not(.ed-hn-h6) .ed-heading-number[data-level="6"] {display:none;}
   user-select:none;
 }
 .eduba-note-row { margin-block:0 .65em; }
-[data-eduba-look="rule"] > .eduba-note-row {
+[data-eduba-look="rule"] > .mod-header > .eduba-note-row, [data-eduba-look="rule"] > .eduba-note-row {
   padding-bottom:.45em;
   border-bottom:1px solid var(--ed-border,var(--background-modifier-border));
 }
-[data-eduba-look="sand"] > .eduba-note-row {
+[data-eduba-look="sand"] > .mod-header > .eduba-note-row, [data-eduba-look="sand"] > .eduba-note-row {
   padding:.55em .9em;
   border-radius:8px;
   background:var(--ed-callout,var(--background-secondary));

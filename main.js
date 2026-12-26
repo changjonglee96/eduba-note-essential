@@ -1,4 +1,4 @@
-// Eduba Note Essential 3.0.3 by Cj Lee
+// Eduba Note Essential 3.0.4 by Cj Lee
 const {
   Plugin,
   PluginSettingTab, Modal, Notice,
@@ -6,6 +6,35 @@ const {
   MarkdownView,
   Platform
 } = require('obsidian');
+const korean = (require('obsidian').getLanguage?.() ?? globalThis.localStorage?.getItem('language')) === 'ko';
+const tr = (english, koreanText) => korean ? koreanText : english;
+const themeLabels = {
+  "Soft background": "옅은 배경",
+  "Rounded outline": "둥근 테두리",
+  "Warm beige": "따뜻한 베이지",
+  "Mist blue": "안개빛 파랑",
+  "Pale sage": "옅은 세이지",
+  "Light lavender": "연한 라벤더",
+  "Pale rose": "옅은 장미",
+  "LTR": "왼쪽에서 오른쪽",
+  "Auto": "자동",
+  "RTL": "오른쪽에서 왼쪽"
+};
+
+function translateThemeOptions(root) {
+  for (const item of root.querySelectorAll?.('.setting-item[data-id^="ed-"] small') ?? []) {
+    for (const node of item.childNodes) {
+      if (node.nodeType === 3 && themeLabels[node.textContent]) node.textContent = themeLabels[node.textContent];
+    }
+    const prefix = item.querySelector('strong');
+    if (prefix?.textContent === 'Default: ') prefix.textContent = '기본값: ';
+  }
+  for (const option of root.querySelectorAll?.('option[value^="ed-quote-"], option[value^="ed-dir-"]') ?? []) {
+    const label = themeLabels[option.textContent];
+    if (label) option.textContent = label;
+  }
+}
+
 // The numbered hierarchy follows the actual heading tree. Missing heading
 // levels are not synthetic parents, and H1 always starts a fresh sequence.
 function labels(headings) {
@@ -336,7 +365,7 @@ function numberSettings(saved, legacy) {
   return result;
 }
 const HEADER_DEFAULTS={enabled:true,mode:'auto',style:'simple',label:'EDUBA NOTE',format:'YYYY.MM.DD',separator:'/'};
-const FIELD_TYPES={created:'Created / 생성일',modified:'Modified / 수정일',full:'Full path / 전체 폴더 경로',current:'Folder / 현재 폴더',title:'Title / 문서 제목',custom:'Custom text / 직접 입력',none:'Hidden / 숨김'};
+const FIELD_TYPES={created:tr('Created','생성일'),modified:tr('Modified','수정일'),full:tr('Full path','전체 폴더 경로'),current:tr('Folder','현재 폴더'),title:tr('Title','문서 제목'),custom:tr('Custom text','직접 입력'),none:tr('Hidden','숨김')};
 function headerConfig(saved={}){
   const h={...HEADER_DEFAULTS,...saved};
   const types=[h.date||'created',h.path||'full',h.title===false?'none':'title'];
@@ -432,22 +461,22 @@ module.exports = class extends Plugin {
       display() {
         this.containerEl.empty();
         plugin.headerSettings(this.containerEl);
-        new Setting(this.containerEl).setName("Heading numbering / 제목 번호").setHeading();
+        new Setting(this.containerEl).setName(tr('Heading numbering','제목 번호')).setHeading();
         new Setting(this.containerEl)
-          .setName('Enable heading numbering / 제목 번호 사용')
-          .setDesc('Show numbering for H2 and the enabled lower levels. H1 restarts numbering. / H2와 선택한 하위 제목에 번호를 붙이며 H1에서 다시 시작합니다.')
+          .setName(tr('Enable heading numbering','제목 번호 사용'))
+          .setDesc(tr('Show numbering for H2 and the enabled lower levels. H1 restarts numbering.','H2와 선택한 하위 제목에 번호를 붙이며 H1에서 다시 시작합니다.'))
           .addToggle(toggle=>toggle.setValue(plugin.numbering.enabled).onChange(value=>plugin.setNumberSetting('enabled',value)));
         for (const level of [3,4,5,6]) {
           const key = 'h'+level;
           new Setting(this.containerEl)
-            .setName('Number H'+level+' ('+'#'.repeat(level)+')')
+            .setName(tr('Number H','제목 번호 H')+level+' ('+'#'.repeat(level)+')')
             .addToggle(toggle=>toggle.setValue(plugin.numbering[key]).onChange(value=>plugin.setNumberSetting(key,value)));
         }
         if (!Platform?.isMobile) {
-          new Setting(this.containerEl).setName('Outline / 목차').setHeading();
+          new Setting(this.containerEl).setName(tr('Outline','목차')).setHeading();
           new Setting(this.containerEl)
-            .setName('Start outline collapsed / 목차 기본 접기')
-            .setDesc('Show only top-level headings on open, even without numbering. Turn off to expand all. / 노트를 열 때 최상위 제목만 표시합니다. 끄면 모두 펼칩니다. 제목 번호와 별개로 작동합니다.')
+            .setName(tr('Start outline collapsed','목차 기본 접기'))
+            .setDesc(tr('Show only top-level headings on open, even without numbering. Turn off to expand all.','노트를 열 때 최상위 제목만 표시합니다. 끄면 모두 펼칩니다. 제목 번호와 별개로 작동합니다.'))
             .addToggle(toggle=>toggle.setValue(plugin.numberData.outlineCollapsed)
               .onChange(value=>plugin.setOutlineCollapsed(value)));
         }
@@ -509,22 +538,22 @@ module.exports = class extends Plugin {
       return this.savePreferences();
     };
     const header=this.numberData.header;
-    new Setting(container).setName('Note header / 노트 상단 정보').setHeading();
-    new Setting(container).setName('Show note header / 상단 정보 표시')
-      .setDesc('Click the header to edit this note only. / 상단을 클릭하면 현재 노트만 수정합니다.')
+    new Setting(container).setName(tr('Note header','노트 상단 정보')).setHeading();
+    new Setting(container).setName(tr('Show note header','상단 정보 표시'))
+      .setDesc(tr('Click the header to edit this note only.','상단을 클릭하면 현재 노트만 수정합니다.'))
       .addToggle(c=>c.setValue(header.enabled).onChange(v=>{
         options.hidden=!v;
         return update(null,'enabled',v);
       }));
     const options=container.createDiv();
     options.hidden=!header.enabled;
-    new Setting(options).setName('Appearance / 디자인')
-      .addDropdown(c=>c.addOptions({simple:'Simple / 기본',rule:'Underline / 구분선',sand:'Sand / 모래색 배경'})
+    new Setting(options).setName(tr('Appearance','디자인'))
+      .addDropdown(c=>c.addOptions({simple:tr('Simple','기본'),rule:tr('Underline','구분선'),sand:tr('Sand','모래색 배경')})
         .setValue(header.style).onChange(v=>update(null,'style',v)));
     for(const side of ['left','right']){
       const right=side==='right';
       const h=right?header.right:header;
-      new Setting(options).setName(right?'Right / 오른쪽':'Left / 왼쪽').setHeading();
+      new Setting(options).setName(right?tr('Right','오른쪽'):tr('Left','왼쪽')).setHeading();
       const change=(key,v)=>{
         const save=update(side,key,v);
         if(key==='mode'){fixed.hidden=v!=='fixed';auto.hidden=v!=='auto';}
@@ -534,12 +563,12 @@ module.exports = class extends Plugin {
         .addDropdown(c=>c.addOptions(items).setValue(h[key]).onChange(v=>change(key,v)));
       const field=(el,key,name)=>new Setting(el).setName(name)
         .addText(c=>c.setValue(h[key]).onChange(v=>change(key,v)));
-      const modes={auto:right?'Automatic / 자동':'Automatic / 자동 · [!meta] 우선',fixed:'Shared text / 공통 문구',hidden:'Off / 표시 안 함'};
-      if(!right)modes.manual='Manual / [!meta]만';
-      select(options,'mode','Content / 표시 방식',modes);
+      const modes={auto:right?tr('Automatic','자동'):tr('Automatic','자동 · [!meta] 우선'),fixed:tr('Shared text','공통 문구'),hidden:tr('Off','표시 안 함')};
+      if(!right)modes.manual=tr('Manual','[!meta]만');
+      select(options,'mode',tr('Content','표시 방식'),modes);
       const fixed=options.createDiv(),auto=options.createDiv();
       fixed.hidden=h.mode!=='fixed';auto.hidden=h.mode!=='auto';
-      field(fixed,'label','Shared text / 공통 문구');
+      field(fixed,'label',tr('Shared text','공통 문구'));
       const el=auto;
       const box=el.createDiv();
       const current=()=>(right?header.right:header).slots;
@@ -558,24 +587,24 @@ module.exports = class extends Plugin {
             list.splice(i+delta,0,...list.splice(i,1));
             return replace(list);
           };
-          const row=new Setting(box).setName('Field / 항목 '+(i+1))
+          const row=new Setting(box).setName(tr('Field','항목 ')+(i+1))
             .addDropdown(c=>c.addOptions(FIELD_TYPES).setValue(slot.type).onChange(type=>edit({type},true)));
-          if(i>0)row.addExtraButton(c=>c.setIcon('arrow-up').setTooltip('Move up / 위로').onClick(()=>move(-1)));
-          if(i<slots.length-1)row.addExtraButton(c=>c.setIcon('arrow-down').setTooltip('Move down / 아래로').onClick(()=>move(1)));
-          if(slots.length>1)row.addExtraButton(c=>c.setIcon('trash-2').setTooltip('Remove / 삭제').onClick(()=>replace(current().filter((_,j)=>j!==i))));
+          if(i>0)row.addExtraButton(c=>c.setIcon('arrow-up').setTooltip(tr('Move up','위로')).onClick(()=>move(-1)));
+          if(i<slots.length-1)row.addExtraButton(c=>c.setIcon('arrow-down').setTooltip(tr('Move down','아래로')).onClick(()=>move(1)));
+          if(slots.length>1)row.addExtraButton(c=>c.setIcon('trash-2').setTooltip(tr('Remove','삭제')).onClick(()=>replace(current().filter((_,j)=>j!==i))));
           if(slot.type==='custom'){
-            new Setting(box).setName('Text / 고정 문구')
+            new Setting(box).setName(tr('Text','고정 문구'))
               .addText(c=>c.setPlaceholder('EDUBA NOTE').setValue(slot.text||'').onChange(v=>edit({text:v},false)));
           }
         });
       };
       draw();
-      new Setting(el).setName('Field order / 항목 순서')
-        .setDesc('Automatic mode skips empty fields. Reset replaces custom text and fields with the defaults. / 자동 모드에서 빈 항목은 건너뜁니다. 초기화하면 입력한 문구와 구성이 기본 항목으로 바뀝니다.')
-        .addButton(c=>c.setButtonText('Add / 추가').onClick(()=>replace([...current(),{type:'custom',text:''}])))
-        .addButton(c=>c.setButtonText('Reset / 초기화').onClick(()=>replace(right?[{type:"created"}]:headerConfig().slots)));
-      select(el,'format','Date format / 날짜 형식',{'YYYY.MM.DD':'YYYY.MM.DD','YYYY-MM-DD':'YYYY-MM-DD','DD/MM/YYYY':'DD/MM/YYYY'});
-      field(el,'separator','Separator / 구분 기호');
+      new Setting(el).setName(tr('Field order','항목 순서'))
+        .setDesc(tr('Automatic mode skips empty fields. Reset replaces custom text and fields with the defaults.','자동 모드에서 빈 항목은 건너뜁니다. 초기화하면 입력한 문구와 구성이 기본 항목으로 바뀝니다.'))
+        .addButton(c=>c.setButtonText(tr('Add','추가')).onClick(()=>replace([...current(),{type:'custom',text:''}])))
+        .addButton(c=>c.setButtonText(tr('Reset','초기화')).onClick(()=>replace(right?[{type:"created"}]:headerConfig().slots)));
+      select(el,'format',tr('Date format','날짜 형식'),{'YYYY.MM.DD':'YYYY.MM.DD','YYYY-MM-DD':'YYYY-MM-DD','DD/MM/YYYY':'DD/MM/YYYY'});
+      field(el,'separator',tr('Separator','구분 기호'));
     }
   }
   headerValues(file,meta){
@@ -599,7 +628,7 @@ module.exports = class extends Plugin {
         this.numberData.noteHeaders=Object.fromEntries(before);
         this.updateHeaders?.();
       }
-      new Notice('Could not save header / 상단 정보를 저장하지 못했습니다.');
+      new Notice(tr('Could not save header','상단 정보를 저장하지 못했습니다.'));
       throw error;
     }
   }
@@ -608,16 +637,16 @@ module.exports = class extends Plugin {
     const {saved,defaults}=this.headerValues(file,meta);
     const dialog=new Modal(this.app);
     this.headerDialog=dialog;
-    dialog.titleEl.setText('노트 상단 정보 · '+file.basename);
-    dialog.contentEl.createEl('p',{text:'이 노트만 변경됩니다. 기본값을 켜면 플러그인 설정을 따릅니다. 직접 입력한 값을 비우면 해당 쪽을 숨깁니다.'});
+    dialog.titleEl.setText(tr('Note header · ','노트 상단 정보 · ')+file.basename);
+    dialog.contentEl.createEl('p',{text:tr('Changes apply only to this note. Use defaults to follow plugin settings. Clear custom text to hide that side.','이 노트만 변경됩니다. 기본값을 켜면 플러그인 설정을 따릅니다. 직접 입력한 값을 비우면 해당 쪽을 숨깁니다.')});
     const fields={};
     for(const key of ['left','right']){
       const group=dialog.contentEl.createDiv({cls:'eduba-edit-side'});
-      const label=key==='left'?'왼쪽 / Left':'오른쪽 / Right';
+      const label=key==='left'?tr('Left','왼쪽'):tr('Right','오른쪽');
       const input=group.createEl('input',{type:'text',attr:{'aria-label':label}});
       input.className='eduba-header-input';
       input.value=saved[key]??defaults[key];
-      const row=new Setting(group).setName(label).setDesc('기본값 사용 / Use default');
+      const row=new Setting(group).setName(label).setDesc(tr('Use default','기본값 사용'));
       group.prepend(row.settingEl);
       let toggle;
       row.addToggle(c=>{
@@ -634,7 +663,7 @@ module.exports = class extends Plugin {
     const save=async()=>{
       if(busy||this.disposed)return;
       if(this.app.vault.getAbstractFileByPath(file.path)!==file){
-        new Notice('노트를 찾을 수 없습니다.');return;
+        new Notice(tr('Note not found.','노트를 찾을 수 없습니다.'));return;
       }
       const entry={};
       for(const [key,{input,toggle}] of Object.entries(fields))
@@ -647,8 +676,8 @@ module.exports = class extends Plugin {
       catch{busy=false;}
     };
     new Setting(dialog.contentEl)
-      .addButton(c=>c.setButtonText('취소 / Cancel').onClick(()=>dialog.close()))
-      .addButton(c=>c.setButtonText('저장 / Save').setCta().onClick(save));
+      .addButton(c=>c.setButtonText(tr('Cancel','취소')).onClick(()=>dialog.close()))
+      .addButton(c=>c.setButtonText(tr('Save','저장')).setCta().onClick(save));
     dialog.contentEl.addEventListener('keydown',e=>{
       if(e.key==='Enter'&&!e.isComposing&&e.target.tagName==='INPUT'){e.preventDefault();void save();}
     });
@@ -657,7 +686,7 @@ module.exports = class extends Plugin {
     fields[side].input.focus();fields[side].input.select();
   }
   removeHeader(n){
-    const row=n.querySelector(':scope > .eduba-note-row');
+    const row=n.querySelector(':scope > .eduba-note-row, :scope > .mod-header > .eduba-note-row');
     row?.remove();
     n.querySelectorAll('.eduba-meta-actions').forEach(el=>el.remove());
     n.querySelectorAll('.eduba-meta-replaced').forEach(el=>el.classList.remove('eduba-meta-replaced'));
@@ -677,9 +706,12 @@ module.exports = class extends Plugin {
     if(replaceMeta)meta.classList.add('eduba-meta-replaced');
     const useMeta=meta&&!replaceMeta;
     if(useMeta&&print&&!right)return;
-    const anchor=useMeta?meta.parentElement:n;
-    const old=n.querySelector(':scope > .eduba-note-row');
-    if(useMeta)old?.remove();
+    // The reader measures its native header when positioning search matches.
+    const host=!print&&n.matches('.markdown-preview-sizer') ? n.querySelector(':scope > .mod-header') : null;
+    if(!print&&n.matches('.markdown-preview-sizer')&&!host&&!useMeta)return;
+    const anchor=useMeta?meta.parentElement:(host||n);
+    const old=n.querySelector(':scope > .eduba-note-row, :scope > .mod-header > .eduba-note-row');
+    if(useMeta||old?.parentElement!==anchor)old?.remove();
     for(const el of n.querySelectorAll('.eduba-meta-actions')){
       if(!useMeta||el.parentElement!==anchor)el.remove();
     }
@@ -706,7 +738,7 @@ module.exports = class extends Plugin {
     for(const [i,value] of [useMeta?'':left,right].entries()){
       const btn=row.children[i];
       if(btn.textContent!==value)btn.textContent=value;
-      if(!print)btn.setAttribute('aria-label',i?'오른쪽 상단 편집 / Edit right header':'왼쪽 상단 편집 / Edit left header');
+      if(!print)btn.setAttribute('aria-label',i?tr('Edit right header','오른쪽 상단 편집'):tr('Edit left header','왼쪽 상단 편집'));
     }
   }
   startHeaders(){
@@ -726,7 +758,7 @@ module.exports = class extends Plugin {
     };
     this.registerEvent(vault.on('rename',(file,old)=>moveOverrides(old,file.path)));
     this.registerEvent(vault.on('delete',file=>moveOverrides(file.path,null)));
-    this.addCommand({id:'edit-note-header',name:'Edit note header / 노트 상단 정보 편집',checkCallback:checking=>{
+    this.addCommand({id:'edit-note-header',name:tr('Edit note header','노트 상단 정보 편집'),checkCallback:checking=>{
       const view=ws.getActiveViewOfType(MarkdownView);
       if(!view?.file||!this.numberData.header.enabled)return false;
       if(!checking)this.editHeader(view.file,'left',view.contentEl.querySelector('.callout[data-callout="meta"] .callout-title-inner,.ed-meta'));
@@ -756,7 +788,7 @@ module.exports = class extends Plugin {
             if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&
               (n.matches(selector)||n.querySelector(selector)))))schedule();
           });
-          const selector='.cm-sizer,.markdown-preview-sizer,.eduba-note-row,.ed-meta,.callout,.inline-title,.cm-editor,.markdown-preview-view';
+          const selector='.cm-sizer,.markdown-preview-sizer,.mod-header,.eduba-note-row,.ed-meta,.callout,.inline-title,.cm-editor,.markdown-preview-view';
           observer.observe(root,{subtree:true,childList:true});
           const onMeta=e=>{
             const title=e.target.closest?.('.callout[data-callout="meta"] .callout-title-inner,.ed-meta');
@@ -787,11 +819,33 @@ module.exports = class extends Plugin {
     this.updateHeaders();
   }
   async onload() {
+    if (korean) {
+      // Settings may live in a separate window. Observe only the settings tab.
+      let currentTab;
+      const observer = new MutationObserver(() => {
+        if (currentTab) translateThemeOptions(currentTab);
+      });
+      const watchSettings = () => {
+        const tab = this.app.setting?.activeTab;
+        const root = tab?.id === 'obsidian-style-settings' ? tab.containerEl : null;
+        const next = root?.isConnected ? root : null;
+        if (currentTab === next) return;
+        observer.disconnect();
+        currentTab = next;
+        if (currentTab) {
+          translateThemeOptions(currentTab);
+          observer.observe(currentTab, {childList:true, subtree:true});
+        }
+      };
+      watchSettings();
+      this.registerInterval(window.setInterval(watchSettings, 350));
+      this.register(() => observer.disconnect());
+    }
     await this.loadNumberSettings();
     if(this.disposed)return;
-    this.addCommand({id:'insert-text-callout',name:'Insert [!text] callout / 텍스트 콜아웃 삽입',editorCallback:insertTextCallout});
+    this.addCommand({id:'insert-text-callout',name:tr('Insert [!text] callout','텍스트 콜아웃 삽입'),editorCallback:insertTextCallout});
     this.registerEvent(this.app.workspace.on('editor-menu',(menu,editor)=>{
-      menu.addItem(item=>item.setTitle('Insert [!text] / 텍스트 콜아웃 삽입').setIcon('book-open').onClick(()=>insertTextCallout(editor)));
+      menu.addItem(item=>item.setTitle(tr('Insert [!text]','텍스트 콜아웃 삽입')).setIcon('book-open').onClick(()=>insertTextCallout(editor)));
     }));
     this.startHeaders();
     if (this.disposed) return;
@@ -977,42 +1031,15 @@ module.exports = class extends Plugin {
       };
       await run();
     });
-    ws.onLayoutReady(()=>{
-      if(this.disposed)return;
-      for(const leaf of ws.getLeavesOfType('markdown')){
-        const view=leaf.view;
-        if(view.getMode?.()==='preview')view.previewMode?.rerender?.(true);
-      }
-      queueReaderRepair();
-    });
+    ws.onLayoutReady(queueReaderRepair);
     for(const event of ['layout-change','active-leaf-change','file-open'])this.registerEvent(ws.on(event,queueReaderRepair));
-    const pending = new Set();
-    let refreshTimer;
-    const signatures = new Map();
-    const signature = file => JSON.stringify((this.app.metadataCache.getFileCache(file)?.headings || []).map(h => [h.level, h.heading, h.position.start.line]));
-    this.register(() => signatures.clear());
+    // Native rendering already updates the text. Refresh only visible labels.
     this.registerEvent(this.app.metadataCache.on('changed', file => {
-      const sig = signature(file);
-      if (signatures.get(file.path) === sig) return;
-      numberCache.delete(file.path);
-      signatures.set(file.path, sig);
-      pending.add(file.path);
-      clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => {
-        for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
-          const v = leaf.view;
-          if (v instanceof MarkdownView && pending.has(v.file?.path) && v.getMode() === 'preview') v.previewMode?.rerender?.(true);
-        }
-        pending.clear();
-        queueReaderRepair();
-      }, 120);
+      if (numberCache.delete(file.path)) queueReaderRepair();
     }));
-    this.registerEvent(this.app.vault.on('delete', file => {signatures.delete(file.path);numberCache.delete(file.path);}));
-    this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {signatures.delete(oldPath);numberCache.delete(oldPath);}));
-    this.register(() => {
-      clearTimeout(refreshTimer);
-      pending.clear();
-    });
+    this.registerEvent(this.app.vault.on('delete', file => numberCache.delete(file.path)));
+    this.registerEvent(this.app.vault.on('rename', (_, oldPath) => numberCache.delete(oldPath)));
+
   }
   setupOutlineDefaults() {
     const ws = this.app.workspace;

@@ -1,4 +1,4 @@
-// Eduba Note Essential 3.0.4 by Cj Lee
+// Eduba Note Essential 3.0.5 by Cj Lee
 const {
   Plugin,
   PluginSettingTab, Modal, Notice,
@@ -772,10 +772,22 @@ module.exports = class extends Plugin {
     const clear=node=>{
       this.removeHeader(node);
     };
-    const schedule=()=>{
-      if(!timer&&!this.disposed)timer=setTimeout(()=>{timer=null;this.updateHeaders?.();},60);
+    const dirtyFiles = new Set();
+    let refreshAll = false;
+    const schedule = file => {
+      if (this.disposed) return;
+      if (file) dirtyFiles.add(file);
+      else refreshAll = true;
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        const files = refreshAll ? null : new Set(dirtyFiles);
+        dirtyFiles.clear();
+        refreshAll = false;
+        this.updateHeaders?.(files);
+      }, 60);
     };
-    this.updateHeaders=()=>{
+    this.updateHeaders=(files = null)=>{
       if(this.disposed)return;
       const h=this.numberData.header,active=new Set();
       if(h.enabled)for(const leaf of ws.getLeavesOfType('markdown')){
@@ -783,10 +795,11 @@ module.exports = class extends Plugin {
         if(!file||!root)continue;
         active.add(root);
         let state=tracked.get(root);
+        if (files && state && !files.has(file)) continue;
         if(!state){
           const observer=new root.ownerDocument.defaultView.MutationObserver(records=>{
             if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&
-              (n.matches(selector)||n.querySelector(selector)))))schedule();
+              (n.matches(selector)||n.querySelector(selector)))))schedule(view.file);
           });
           const selector='.cm-sizer,.markdown-preview-sizer,.mod-header,.eduba-note-row,.ed-meta,.callout,.inline-title,.cm-editor,.markdown-preview-view';
           observer.observe(root,{subtree:true,childList:true});
@@ -808,9 +821,15 @@ module.exports = class extends Plugin {
         state.observer.disconnect();state.detach();state.nodes.forEach(clear);tracked.delete(root);
       }
     };
-    for(const [source,events] of [[ws,['layout-change','active-leaf-change','file-open','window-open','window-close']],[vault,['create','rename','modify']]])
-      for(const event of events)this.registerEvent(source.on(event,schedule));
-    ws.onLayoutReady(schedule);
+    const scheduleAll = () => schedule();
+    for (const event of ['layout-change','active-leaf-change','file-open','window-open','window-close'])
+      this.registerEvent(ws.on(event, scheduleAll));
+    this.registerEvent(vault.on('rename', scheduleAll));
+    this.registerEvent(vault.on('modify', file => {
+      if (this.numberData.header.enabled && ws.getLeavesOfType('markdown').some(leaf => leaf.view?.file === file))
+        schedule(file);
+    }));
+    ws.onLayoutReady(scheduleAll);
     this.register(()=>{
       clearTimeout(timer);this.headerDialog?.close();this.updateHeaders=null;
       for(const state of tracked.values()){state.observer.disconnect();state.detach();state.nodes.forEach(clear);}
@@ -826,9 +845,10 @@ module.exports = class extends Plugin {
         if (currentTab) translateThemeOptions(currentTab);
       });
       const watchSettings = () => {
-        const tab = this.app.setting?.activeTab;
+        const settings = this.app.setting;
+        const tab = settings?.pluginTabs?.find(item => item.id === 'obsidian-style-settings') ?? settings?.activeTab;
         const root = tab?.id === 'obsidian-style-settings' ? tab.containerEl : null;
-        const next = root?.isConnected ? root : null;
+        const next = root ?? null;
         if (currentTab === next) return;
         observer.disconnect();
         currentTab = next;
@@ -838,7 +858,12 @@ module.exports = class extends Plugin {
         }
       };
       watchSettings();
-      this.registerInterval(window.setInterval(watchSettings, 350));
+      this.app.workspace.onLayoutReady(() => { if (!this.disposed) watchSettings(); });
+      for (const event of ['css-change', 'window-open', 'layout-change'])
+        this.registerEvent(this.app.workspace.on(event, watchSettings));
+      this.registerDomEvent(document, 'focusin', event => {
+        if (event.target.closest?.('.modal-container')) watchSettings();
+      });
       this.register(() => observer.disconnect());
     }
     await this.loadNumberSettings();

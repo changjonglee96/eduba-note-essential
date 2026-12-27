@@ -96,7 +96,13 @@ body:not(.ed-hn-h6) .ed-heading-number[data-level="6"] {display:none;}
   background:var(--background-modifier-hover);
   box-shadow:none;
 }
-.eduba-meta-actions {margin-inline-start:auto;}
+.eduba-note-row { flex-wrap: wrap; row-gap: .25em; }
+.eduba-note-row > :is(button,span) { max-inline-size: 100%; }
+.eduba-meta-actions {margin-inline-start:auto; min-width:0; max-inline-size:100%;}
+[data-eduba-look] .callout[data-callout="meta"] .callout-title-inner {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
 .eduba-meta-actions > .eduba-header-left { display:none; }
 [data-eduba-look] .callout[data-callout="meta"] .callout-title-inner { cursor:pointer; }
 [data-eduba-look] .callout[data-callout="meta"]:has(.eduba-meta-replaced) > .callout-title,

@@ -1,4 +1,4 @@
-// Eduba Note Essential 3.0.5 by Cj Lee
+// Eduba Note Essential 3.0.6 by Cj Lee
 const {
   Plugin,
   PluginSettingTab, Modal, Notice,
@@ -6,6 +6,111 @@ const {
   MarkdownView,
   Platform
 } = require('obsidian');
+// Preserve a visible paragraph across a change of Markdown mode.
+function installReadingPosition(plugin) {
+  const prototype = MarkdownView.prototype;
+  const original = prototype.setMode;
+  if (typeof original !== 'function') return;
+  const pending = new Map();
+  const previous = new WeakMap();
+
+  function viewport(view) {
+    return view.getMode() === 'source' ? view.editMode?.cm?.scrollDOM :
+      view.previewMode?.renderer?.sizerEl?.parentElement;
+  }
+
+  function paragraph(view, target) {
+    const box = viewport(view);
+    if (!box?.clientHeight) return;
+    const bounds = box.getBoundingClientRect();
+    const editing = view.getMode() === 'source';
+    const cm = view.editMode?.cm;
+    const renderer = view.previewMode?.renderer;
+    const selector = editing ? '.cm-content > .cm-line' : '.el-p > p';
+    let best;
+    for (const node of box.querySelectorAll(selector)) {
+      if (editing && node.parentElement !== cm.contentDOM) continue;
+      if (node.closest('.internal-embed, .markdown-embed, .cm-table-widget')) continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom <= bounds.top || rect.top >= bounds.bottom || !node.textContent.trim()) continue;
+      const y = rect.top - bounds.top;
+      const distance = Math.abs(y - bounds.height / 2);
+      if (!target && best && distance >= best.distance) continue;
+      const line = editing ? cm.state.doc.lineAt(cm.posAtDOM(node)).number - 1 :
+        renderer.getSectionInfo(node)?.lineStart;
+      if (!Number.isInteger(line)) continue;
+      if (target && line !== target.line) continue;
+      if (target || !editing || !node.matches('.HyperMD-header,.HyperMD-list-line,.HyperMD-quote,.HyperMD-codeblock')) {
+        best = {line, y, distance};
+        if (target) return best;
+      }
+    }
+    return best;
+  }
+
+  function capture(view) {
+    const box = viewport(view);
+    if (!view.file || !box || box.scrollTop < 2 || box.scrollHeight - box.clientHeight - box.scrollTop < 2) return;
+    const last = previous.get(view);
+    if (last?.file === view.file && last.mode === view.getMode() && Math.abs(box.scrollTop - last.top) < 1) {
+      const same = paragraph(view, last);
+      if (same) return same;
+    }
+    return paragraph(view);
+  }
+
+  function restore(view, anchor, file) {
+    const box = viewport(view);
+    if (!box || view.file !== file) return;
+    const win = box.ownerDocument.defaultView;
+    const events = ['wheel','touchstart','pointerdown','keydown','beforeinput'];
+    let timer;
+    const stop = () => {
+      win.clearTimeout(timer);
+      for (const event of events) win.removeEventListener(event, stop, true);
+      pending.delete(view);
+    };
+    pending.set(view, stop);
+    for (const event of events) win.addEventListener(event, stop, {capture:true, passive:true});
+    const delays = [32, 65, 120, 220];
+    function align() {
+      if (!box.isConnected || view.file !== file || viewport(view) !== box) return stop();
+      try {
+        const match = paragraph(view, anchor);
+        if (match) {
+          const delta = match.y - anchor.y;
+          if (Math.abs(delta) > 0.75 && Math.abs(delta) < box.clientHeight / 2)
+            box.scrollTop += delta;
+          previous.set(view, {file, mode:view.getMode(), line:anchor.line, top:box.scrollTop});
+        }
+      } catch { return stop(); }
+      if (!delays.length) return stop();
+      timer = win.setTimeout(align, delays.shift());
+    }
+    timer = win.setTimeout(align, delays.shift());
+  }
+
+  async function switchMode(mode, ...args) {
+    if (plugin.disposed || this.app !== plugin.app || !mode || mode === this.currentMode)
+      return original.call(this, mode, ...args);
+    pending.get(this)?.();
+    const file = this.file;
+    let anchor;
+    try { anchor = capture(this); } catch { /* Native scroll restoration remains available. */ }
+    const changed = await original.call(this, mode, ...args);
+    if (changed && anchor && !plugin.disposed && this.currentMode === mode) {
+      pending.get(this)?.();
+      restore(this, anchor, file);
+    }
+    return changed;
+  }
+  prototype.setMode = switchMode;
+  plugin.register(() => {
+    for (const stop of pending.values()) stop();
+    if (prototype.setMode === switchMode) prototype.setMode = original;
+  });
+}
+
 const korean = (require('obsidian').getLanguage?.() ?? globalThis.localStorage?.getItem('language')) === 'ko';
 const tr = (english, koreanText) => korean ? koreanText : english;
 const themeLabels = {
@@ -873,6 +978,7 @@ module.exports = class extends Plugin {
       menu.addItem(item=>item.setTitle(tr('Insert [!text]','텍스트 콜아웃 삽입')).setIcon('book-open').onClick(()=>insertTextCallout(editor)));
     }));
     this.startHeaders();
+    installReadingPosition(this);
     if (this.disposed) return;
     try {
       const {
